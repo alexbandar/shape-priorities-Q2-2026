@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Shape 3D Scatter — Agility Forge Investment Priority</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #fff; color: #1a1a18; padding: 24px; max-width: 860px; margin: 0 auto; }
+  @media (prefers-color-scheme: dark) { body { background: #1a1a18; color: #f0efe8; } }
+  h1 { font-size: 18px; font-weight: 500; margin-bottom: 4px; }
+  .subtitle { font-size: 13px; color: #5f5e5a; margin-bottom: 14px; }
+  @media (prefers-color-scheme: dark) { .subtitle { color: #b4b2a9; } }
+  #plot3d { width: 100%; height: 560px; border: 0.5px solid rgba(0,0,0,0.15); border-radius: 12px; overflow: hidden; position: relative; }
+  @media (prefers-color-scheme: dark) { #plot3d { border-color: rgba(255,255,255,0.15); } }
+  .legend { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+  .legend-title { font-size: 12px; color: #5f5e5a; width: 100%; margin-bottom: 2px; }
+  @media (prefers-color-scheme: dark) { .legend-title { color: #b4b2a9; } }
+  .legend-item { display: flex; align-items: center; gap: 5px; font-size: 12px; color: #5f5e5a; }
+  @media (prefers-color-scheme: dark) { .legend-item { color: #b4b2a9; } }
+  .swatch { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
+  .note { margin-top: 16px; padding: 12px 14px; background: #f1efe8; border-radius: 8px; font-size: 12px; color: #5f5e5a; line-height: 1.6; }
+  @media (prefers-color-scheme: dark) { .note { background: #2c2c2a; color: #b4b2a9; } }
+  .note strong { color: #1a1a18; font-weight: 500; }
+  @media (prefers-color-scheme: dark) { .note strong { color: #f0efe8; } }
+</style>
+</head>
+<body>
+
+<h1>Shape investment priority — 3D scatter</h1>
+<p class="subtitle">Drag to rotate · Scroll to zoom · Hover a point for details</p>
+
+<div id="plot3d"></div>
+
+<div class="legend">
+  <div class="legend-title">Color = machine affinity (avg weight-range interest)</div>
+  <span class="legend-item"><span class="swatch" style="background:#378ADD;"></span>C1000 lean (lighter parts, 1–65 lbs)</span>
+  <span class="legend-item"><span class="swatch" style="background:#1D9E75;"></span>C2000 lean (mid-weight, 25–250 lbs)</span>
+  <span class="legend-item"><span class="swatch" style="background:#D85A30;"></span>R3000 lean (heavy parts, 250–500 lbs)</span>
+</div>
+
+<div class="note">
+  <strong>How axes are calculated:</strong>
+  Importance and difficulty are averages of each respondent's 0–5 rating across Navy, Air Force, Army, and Aerospace, excluding respondents who skipped (rated 0) for that geometry.
+  Weight (lbs) is a weighted average of machine-range interest: C1000 midpoint = 33 lbs, C2000 = 137.5 lbs, R3000 = 375 lbs, weighted by each shape's average machine-range interest scores.
+  Sphere size reflects the overall investment priority score (importance × difficulty × max interest × machine interest ÷ 5, summed across all three machines).
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const shapes = [
+  {name:"Solid axisym.\n(pins, shafts, cones)",    imp:2.88, hard:2.38, weight:202.5, c1:2.88, c2:3.12, r3:4.0,  priority:56.1},
+  {name:"Hollow axisym.\n(tubes, nozzles)",         imp:3.56, hard:3.33, weight:200.9, c1:2.33, c2:2.67, r3:3.22, priority:99.9},
+  {name:"Ring-like\n(nuts, rivets, gear blanks)",   imp:3.14, hard:2.43, weight:188.2, c1:2.43, c2:2.57, r3:2.71, priority:58.1},
+  {name:"Thick/thin feature\n(tie rods, flanged)",  imp:3.71, hard:3.0,  weight:187.8, c1:2.57, c2:2.71, r3:2.86, priority:60.7},
+  {name:"Bent axisym.\n(levers, bent tie rods)",    imp:3.57, hard:3.0,  weight:178.8, c1:2.29, c2:1.43, r3:2.0,  priority:31.4},
+  {name:"Complex non-axisym.\n(bell cranks)",       imp:3.78, hard:3.56, weight:191.0, c1:2.56, c2:2.78, r3:3.0,  priority:98.1},
+  {name:"Bell-mouth geometries",                    imp:3.60, hard:2.80, weight:227.5, c1:1.4,  c2:3.2,  r3:3.8,  priority:95.8},
+  {name:"Valve bodies",                             imp:4.17, hard:3.83, weight:179.7, c1:2.67, c2:3.83, r3:2.83, priority:118.6},
+];
+
+function machineColor(s) {
+  const max = Math.max(s.c1, s.c2, s.r3);
+  if (max === s.r3) return 0xD85A30;
+  if (max === s.c2) return 0x1D9E75;
+  return 0x378ADD;
+}
+
+const container = document.getElementById('plot3d');
+const W = container.clientWidth || 700;
+const H = 560;
+const isDark = matchMedia('(prefers-color-scheme: dark)').matches;
+
+const renderer = new THREE.WebGLRenderer({antialias: true, alpha: true});
+renderer.setSize(W, H);
+renderer.setPixelRatio(window.devicePixelRatio || 1);
+renderer.setClearColor(0x000000, 0);
+container.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(45, W/H, 0.1, 1000);
+camera.position.set(10, 7, 12);
+camera.lookAt(0, 0, 0);
+
+scene.add(new THREE.AmbientLight(0xffffff, 0.8));
+const dirLight = new THREE.DirectionalLight(0xffffff, 0.5);
+dirLight.position.set(5, 10, 7);
+scene.add(dirLight);
+
+const SCALE = 5;
+const impRange  = [2.5, 4.5];
+const hardRange = [2.0, 4.0];
+const wtRange   = [150, 260];
+
+function norm(val, range) {
+  return ((val - range[0]) / (range[1] - range[0]) - 0.5) * SCALE;
+}
+
+const pivot = new THREE.Object3D();
+scene.add(pivot);
+
+const spheres = [];
+shapes.forEach(s => {
+  const x = norm(s.imp,    impRange);
+  const y = norm(s.hard,   hardRange);
+  const z = norm(s.weight, wtRange);
+  const r = 0.18 + (s.priority / 118.6) * 0.32;
+  const geo = new THREE.SphereGeometry(r, 24, 24);
+  const mat = new THREE.MeshPhongMaterial({color: machineColor(s), transparent: true, opacity: 0.88});
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.position.set(x, y, z);
+  mesh.userData = {shape: s};
+  pivot.add(mesh);
+  spheres.push(mesh);
+});
+
+const axLen = SCALE * 0.6;
+const axColor = isDark ? 0xaaaaaa : 0x888880;
+
+function addLine(from, to, color, opacity) {
+  const mat = new THREE.LineBasicMaterial({color, transparent: opacity < 1, opacity: opacity || 1});
+  const geo = new THREE.BufferGeometry().setFromPoints([from, to]);
+  pivot.add(new THREE.Line(geo, mat));
+}
+
+addLine(new THREE.Vector3(-axLen, -axLen*0.6, 0), new THREE.Vector3(axLen, -axLen*0.6, 0), axColor, 1);
+addLine(new THREE.Vector3(-axLen*0.6, -axLen, 0), new THREE.Vector3(-axLen*0.6, axLen, 0), axColor, 1);
+addLine(new THREE.Vector3(-axLen*0.6, -axLen*0.6, -axLen), new THREE.Vector3(-axLen*0.6, -axLen*0.6, axLen), axColor, 1);
+
+for (let i = 0; i <= 5; i++) {
+  const t = (i/5 - 0.5) * SCALE;
+  addLine(new THREE.Vector3(t,-axLen*0.6,-axLen*0.5), new THREE.Vector3(t,-axLen*0.6,axLen*0.5), axColor, 0.15);
+  addLine(new THREE.Vector3(-axLen*0.5,-axLen*0.6,t), new THREE.Vector3(axLen*0.5,-axLen*0.6,t), axColor, 0.15);
+}
+
+function addLabel(text, pos) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256; canvas.height = 48;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = isDark ? 'rgba(255,255,255,0.75)' : 'rgba(60,60,58,0.85)';
+  ctx.font = '22px sans-serif';
+  ctx.fillText(text, 8, 34);
+  const tex = new THREE.CanvasTexture(canvas);
+  const mat = new THREE.SpriteMaterial({map: tex, transparent: true});
+  const sprite = new THREE.Sprite(mat);
+  sprite.position.copy(pos);
+  sprite.scale.set(2.2, 0.42, 1);
+  pivot.add(sprite);
+}
+
+addLabel('Importance →',   new THREE.Vector3(axLen*0.9, -axLen*0.8, 0));
+addLabel('Difficulty →',   new THREE.Vector3(-axLen*0.85, axLen*0.65, 0));
+addLabel('Weight (lbs) →', new THREE.Vector3(-axLen*0.85, -axLen*0.85, axLen*0.8));
+
+const tooltip = document.createElement('div');
+tooltip.style.cssText = 'position:absolute;pointer-events:none;display:none;background:'+(isDark?'#2c2c2a':'#fff')+';border:0.5px solid '+(isDark?'rgba(255,255,255,0.25)':'rgba(0,0,0,0.2)')+';border-radius:8px;padding:10px 14px;font-size:13px;line-height:1.6;max-width:220px;z-index:10;color:'+(isDark?'#f0efe8':'#1a1a18')+';';
+container.appendChild(tooltip);
+
+const raycaster = new THREE.Raycaster();
+const mouse = new THREE.Vector2();
+let hoveredMesh = null;
+
+container.addEventListener('mousemove', e => {
+  const rect = container.getBoundingClientRect();
+  mouse.x = ((e.clientX - rect.left) / W) * 2 - 1;
+  mouse.y = -((e.clientY - rect.top)  / H) * 2 + 1;
+  raycaster.setFromCamera(mouse, camera);
+  const hits = raycaster.intersectObjects(spheres);
+  if (hits.length) {
+    const s = hits[0].object.userData.shape;
+    const lines = s.name.split('\n');
+    const machineLean = s.r3 >= s.c2 && s.r3 >= s.c1 ? 'R3000' : s.c2 >= s.c1 ? 'C2000' : 'C1000';
+    tooltip.innerHTML = `<div style="font-weight:500;font-size:14px;margin-bottom:6px;">${lines[0]}</div>${lines[1]?`<div style="font-size:12px;opacity:0.65;margin-bottom:8px;">${lines[1]}</div>`:''}
+      <div style="font-size:12px;display:grid;grid-template-columns:auto auto;gap:2px 12px;">
+        <span style="opacity:0.65;">Importance</span><span style="font-weight:500;">${s.imp.toFixed(2)} / 5</span>
+        <span style="opacity:0.65;">Difficulty</span><span style="font-weight:500;">${s.hard.toFixed(2)} / 5</span>
+        <span style="opacity:0.65;">Avg weight</span><span style="font-weight:500;">${Math.round(s.weight)} lbs</span>
+        <span style="opacity:0.65;">Machine lean</span><span style="font-weight:500;">${machineLean}</span>
+        <span style="opacity:0.65;">Priority score</span><span style="font-weight:500;">${s.priority.toFixed(1)}</span>
+      </div>`;
+    tooltip.style.display = 'block';
+    tooltip.style.left = (e.clientX - rect.left + 14) + 'px';
+    tooltip.style.top  = (e.clientY - rect.top  - 10) + 'px';
+    if (hoveredMesh !== hits[0].object) {
+      if (hoveredMesh) hoveredMesh.material.emissive.setHex(0x000000);
+      hoveredMesh = hits[0].object;
+      hoveredMesh.material.emissive.setHex(0x333333);
+    }
+  } else {
+    tooltip.style.display = 'none';
+    if (hoveredMesh) { hoveredMesh.material.emissive.setHex(0x000000); hoveredMesh = null; }
+  }
+});
+
+let isDragging = false, prevMouse = {x:0, y:0};
+container.addEventListener('mousedown', e => { isDragging = true; prevMouse = {x:e.clientX, y:e.clientY}; });
+window.addEventListener('mouseup', () => isDragging = false);
+window.addEventListener('mousemove', e => {
+  if (!isDragging) return;
+  pivot.rotation.y += (e.clientX - prevMouse.x) * 0.008;
+  pivot.rotation.x += (e.clientY - prevMouse.y) * 0.008;
+  prevMouse = {x:e.clientX, y:e.clientY};
+});
+container.addEventListener('wheel', e => {
+  e.preventDefault();
+  camera.position.multiplyScalar(1 + e.deltaY * 0.001);
+}, {passive: false});
+
+let touchStart = null;
+container.addEventListener('touchstart', e => { if(e.touches.length===1) touchStart={x:e.touches[0].clientX,y:e.touches[0].clientY}; });
+container.addEventListener('touchmove', e => {
+  if(!touchStart||e.touches.length!==1) return;
+  e.preventDefault();
+  pivot.rotation.y += (e.touches[0].clientX - touchStart.x) * 0.008;
+  pivot.rotation.x += (e.touches[0].clientY - touchStart.y) * 0.008;
+  touchStart = {x:e.touches[0].clientX, y:e.touches[0].clientY};
+}, {passive: false});
+
+pivot.rotation.x = 0.3;
+pivot.rotation.y = 0.5;
+
+(function animate() {
+  requestAnimationFrame(animate);
+  renderer.render(scene, camera);
+})();
+</script>
+</body>
+</html>
